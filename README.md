@@ -23,6 +23,8 @@ The special `.github` repository of the [expertnetwork-operations](https://githu
 
 Markdown, Markdown issue templates and GitHub issue-form YAML. No build or runtime.
 
+CI (`.github/workflows/ci.yml`, GitHub Actions on ubuntu, every push and pull request) runs `.github/scripts/check-templates.py` (Python 3 and PyYAML). GitHub gives no error for a broken issue form: it just disappears from the issue chooser. The check fails instead when a form does not parse, lacks `name`, `description` or a non-empty `body`, has a field without a label or a repeated `id`, or sets a `type` other than Task, Bug, Feature, Initiative or Epic; when a Markdown template lacks `name`/`about` front matter; when `config.yml` is malformed; or when an external link in `README.md`, `SECURITY.md`, `profile/README.md` or `config.yml` does not answer 2xx (private github.com links are skipped). Run it locally with `python3 .github/scripts/check-templates.py` (add `--no-links` to skip the network).
+
 ## Repository structure
 
 ```
@@ -35,6 +37,8 @@ profile/README.md                           the organization profile shown on gi
 .github/ISSUE_TEMPLATE/initiative.yml       Initiative form (type Initiative)
 .github/ISSUE_TEMPLATE/work-item.md         Work item template (type Task)
 .github/pull_request_template.md            default pull request template
+.github/scripts/check-templates.py          checks issue forms, Markdown templates, config.yml and external links
+.github/workflows/ci.yml                    CI: runs check-templates.py on every push and pull request
 README.md                                   this file
 SECURITY.md                                 organization security policy (the default for every repository)
 ```
@@ -49,7 +53,7 @@ cd .github
 # edit profile/README.md or a file under .github/, then open a pull request
 ```
 
-There is nothing to install or build. No environment variables or secrets.
+There is nothing to install or build. No environment variables or secrets. Before pushing a template change, `pip install pyyaml && python3 .github/scripts/check-templates.py`.
 
 ## Deployment
 
