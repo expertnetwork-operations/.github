@@ -7,7 +7,7 @@ type: Task
 
 <!-- Title: "Decide whether…" or "Decide which…", in plain words. Write it so the person can answer in one word.
 Never ask an open question ("thoughts?") when a choice can be offered. The standard:
-https://github.com/moraph-com/mainspring/blob/main/docs/work-tracking-writing-standard.md, sections 4.5 and 6.3 ("Request for a person"). -->
+https://github.com/moraph-com/factory/blob/main/docs/work-tracking-writing-standard.md, sections 4.5 and 6.3 ("Request for a person"). -->
 
 ## Status at a glance
 
