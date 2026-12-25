@@ -4,7 +4,7 @@ This policy applies to every repository in the [expertnetwork-operations](https:
 
 ## Supported versions
 
-Only the latest release is supported: what is currently in production on the web, and the latest version published in the App Store or on Google Play. Older releases, preview deployments, branches and unreleased builds do not receive security fixes. Fixes ship as a new release.
+Only the latest release is supported: the live Workers (the triage and pipeline Worker at expert.moraph.com, and the booked-call prep Worker), and the latest internal TestFlight build of Expert Assist. This organization publishes no app on the App Store or Google Play. Older releases, preview deployments, branches and unreleased builds do not receive security fixes. Fixes ship as a new release.
 
 ## Reporting a vulnerability
 
