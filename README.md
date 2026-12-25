@@ -55,6 +55,38 @@ There is nothing to install or build. No environment variables or secrets.
 
 Changes take effect as soon as they reach `main`: the profile on https://github.com/expertnetwork-operations updates at once, and the default templates apply to every repository without its own. This repository must stay **public** for GitHub to use it and show the profile. A repository with its own `.github/ISSUE_TEMPLATE/` folder or pull request template uses those instead.
 
+### Branch protection on `main`
+
+Because anything on `main` is live at once, `main` has classic branch protection (organization rulesets need a paid plan; classic protection on a public repository is free):
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Require a pull request before merging | on, **0** approvals | every change goes through a pull request; 0 approvals so the merge train still lands a ready one |
+| Include administrators (`enforce_admins`) | on | a direct push to `main` is refused for everyone, admins included |
+| Allow force pushes | off | history on `main` cannot be rewritten |
+| Allow deletions | off | `main` cannot be deleted |
+| Required status checks | none yet | add the CI check here once this repository has one |
+
+Apply or re-apply it as the organization's GitHub App (repository admin), and check it:
+
+```sh
+gh api -X PUT repos/expertnetwork-operations/.github/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": null,
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 0,
+    "dismiss_stale_reviews": false,
+    "require_code_owner_reviews": false
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+gh api repos/expertnetwork-operations/.github/branches/main/protection
+```
+
 ## Related repositories
 
 - [All expertnetwork-operations repositories](https://github.com/orgs/expertnetwork-operations/repositories) (the profile describes them).
