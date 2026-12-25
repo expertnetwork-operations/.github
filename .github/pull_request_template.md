@@ -1,5 +1,5 @@
 <!-- Title: the plain-English outcome ("Charge each order only once, even if Pay is clicked repeatedly"), not a
-code name. Replace every example below. The standard: https://github.com/moraph-com/mainspring/blob/main/docs/work-tracking-writing-standard.md, section 7. -->
+code name. Replace every example below. The standard: https://github.com/moraph-com/factory/blob/main/docs/work-tracking-writing-standard.md, section 7. -->
 
 ## In plain English
 
