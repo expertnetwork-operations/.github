@@ -1,28 +1,23 @@
 name: CI
 
-# Checks that every organization repository still has the labels the issue templates apply (feature.yml:
-# needs-triage) and that the organization still has the issue types they set (Bug, Task, Feature, Epic,
-# Initiative). GitHub drops an unknown label or type silently, so without this a new repository or a renamed
-# type would leave issues unlabelled or untyped with no error.
+# Two checks, one run per commit (and weekly, since a repository or issue type can change without a commit here):
 #
-# GITHUB_TOKEN cannot list or read other repositories, so the job uses the organization's GitHub App:
-# variable ORG_APP_ID and secret ORG_APP_PRIVATE_KEY (the App needs Issues: read, Metadata: read and
-# Organization: Issue types read). Without them the job passes with a "missing access" warning and summary.
-
+# templates-and-links: GitHub hides an invalid issue form (or a bad config.yml) without any error. This fails instead.
+#
+# template-targets: every organization repository still has the labels the issue templates apply (feature.yml:
+# needs-triage) and the organization still has the issue types they set (Bug, Task, Feature, Epic, Initiative).
+# GitHub drops an unknown label or type silently, so without this a new repository or a renamed type would leave
+# issues unlabelled or untyped with no error. GITHUB_TOKEN cannot list or read other repositories, so the job uses
+# the organization's GitHub App: variable ORG_APP_ID and secret ORG_APP_PRIVATE_KEY (the App needs Issues: read,
+# Metadata: read and Organization: Issue types read). Without them the job passes with a "missing access" warning.
 on:
-  pull_request:
-    paths:
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/scripts/check_template_targets.py"
-      - ".github/workflows/ci.yml"
   push:
-    branches: [main]
   schedule:
     - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
   workflow_dispatch:
     inputs:
       repos:
-        description: "Check only these repositories (space separated); empty checks every repository"
+        description: "template-targets: check only these repositories (space separated); empty checks every repository"
         required: false
         default: ""
 
@@ -30,6 +25,18 @@ permissions:
   contents: read
 
 jobs:
+  templates-and-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - name: Issue templates, config.yml and external links
+        run: python3 .github/scripts/check-templates.py
+
   template-targets:
     name: Labels and issue types the templates rely on
     runs-on: ubuntu-latest
