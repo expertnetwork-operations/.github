@@ -18,7 +18,7 @@ The product repositories are private; links work for organization members.
 
 ## How we work
 
-- **Issue forms.** New issues start from the organization's forms: Bug, Feature, Task, Epic and Initiative. Bugs and features arrive labeled `needs-triage`.
+- **Issue templates.** New issues start from the organization's templates: Bug, Work item and Decision needed (Markdown templates), and Feature request, Epic and Initiative (issue forms). Blank issues are also allowed. Only feature requests arrive labeled `needs-triage`.
 - **Hierarchy.** Work is organized as Initiative (a portfolio-level outcome over a quarter or more) > Epic (a shippable body of work) > Feature, Task or Bug, using GitHub issue types and sub-issues. Blocking relationships are recorded as issue dependencies.
 - **Project boards.** Each product has a GitHub Project with Status (Backlog, Ready, In progress, In review, Done), Priority (P0–P3), Size (XS–XL), two-week iterations and a roadmap view.
 - **Labels.** Shared labels across repositories (`needs-triage`, `needs-info`, `blocked`, `security`, `documentation`, ...), plus `platform:*` and repository-specific `area:*` labels.
