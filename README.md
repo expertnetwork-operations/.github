@@ -21,7 +21,7 @@ The special `.github` repository of the [expertnetwork-operations](https://githu
 
 ## Tech stack
 
-Markdown, Markdown issue templates and GitHub issue-form YAML. No build or runtime.
+Markdown, Markdown issue templates and GitHub issue-form YAML. One GitHub Actions workflow (`ci.yml`) runs a Python check: GitHub silently drops a label a repository lacks or an issue type the organization lacks, so it fails when a repository using these defaults has no `needs-triage` label or the organization is missing Bug, Task, Feature, Epic or Initiative. It reads other repositories with the organization App (variable `ORG_APP_ID`, secret `ORG_APP_PRIVATE_KEY`); without them it passes with a missing-access warning. Run one repository by hand: Actions, CI, Run workflow, `repos`.
 
 ## Repository structure
 
@@ -35,6 +35,8 @@ profile/README.md                           the organization profile shown on gi
 .github/ISSUE_TEMPLATE/initiative.yml       Initiative form (type Initiative)
 .github/ISSUE_TEMPLATE/work-item.md         Work item template (type Task)
 .github/pull_request_template.md            default pull request template
+.github/scripts/check_template_targets.py   checks every repository has the labels, and the org the issue types, the templates use
+.github/workflows/ci.yml                    runs that check on template changes, on main and weekly
 README.md                                   this file
 SECURITY.md                                 organization security policy (the default for every repository)
 ```
