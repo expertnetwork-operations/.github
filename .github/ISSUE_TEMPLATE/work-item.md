@@ -7,7 +7,7 @@ type: Task
 
 <!-- Title: the outcome or problem in plain words, under about 80 characters, starting with a verb (Stop, Add, Make,
 Remove, Find out, Decide). No code names or prefixes. Replace every example below; never leave sample text.
-The standard: https://github.com/moraph-com/mainspring/blob/main/docs/work-tracking-writing-standard.md, section 4. -->
+The standard: https://github.com/moraph-com/factory/blob/main/docs/work-tracking-writing-standard.md, section 4. -->
 
 ## Status at a glance
 
