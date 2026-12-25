@@ -104,3 +104,15 @@ The full policy is [SECURITY.md](SECURITY.md).
 ## License / ownership
 
 Proprietary — © Moraph LLC. All rights reserved.
+
+<!-- factory:current-work -->
+
+## Current work
+
+What Moraph Factory's agents are working on in this repository, refreshed automatically (2026-12-25). Each issue holds the detail.
+
+**In progress**
+
+- [Check each repository still has the labels and issue types the forms rely on](https://github.com/expertnetwork-operations/.github/issues/16) (in progress)
+
+<!-- /factory:current-work -->
