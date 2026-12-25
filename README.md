@@ -27,17 +27,28 @@ Markdown, Markdown issue templates and GitHub issue-form YAML. No build or runti
 
 ```
 profile/README.md                           the organization profile shown on github.com/expertnetwork-operations
-.github/ISSUE_TEMPLATE/bug.md               Bug template (type Bug)
+.github/ISSUE_TEMPLATE/bug.md               Bug template (type Bug) [synced]
 .github/ISSUE_TEMPLATE/config.yml           issue chooser: blank issues allowed; contact links
-.github/ISSUE_TEMPLATE/decision-needed.md   Decision needed template (type Task)
+.github/ISSUE_TEMPLATE/decision-needed.md   Decision needed template (type Task) [synced]
 .github/ISSUE_TEMPLATE/epic.yml             Epic form (type Epic)
 .github/ISSUE_TEMPLATE/feature.yml          Feature request form (type Feature)
 .github/ISSUE_TEMPLATE/initiative.yml       Initiative form (type Initiative)
-.github/ISSUE_TEMPLATE/work-item.md         Work item template (type Task)
-.github/pull_request_template.md            default pull request template
+.github/ISSUE_TEMPLATE/work-item.md         Work item template (type Task) [synced]
+.github/pull_request_template.md            default pull request template [synced]
 README.md                                   this file
 SECURITY.md                                 organization security policy (the default for every repository)
 ```
+
+### Files kept in step by Moraph Factory
+
+The four files marked `[synced]` are written by `scripts/org-templates.mjs` in `moraph-com/factory`:
+
+- `.github/ISSUE_TEMPLATE/bug.md`
+- `.github/ISSUE_TEMPLATE/decision-needed.md`
+- `.github/ISSUE_TEMPLATE/work-item.md`
+- `.github/pull_request_template.md`
+
+Do not edit them here: the next sync overwrites the change. Change them in `moraph-com/factory` `scripts/org-templates.mjs` instead. Every other file is edited in this repository.
 
 ## Getting started
 
@@ -46,7 +57,7 @@ Prerequisites: write access to `expertnetwork-operations/.github` and the GitHub
 ```sh
 gh repo clone expertnetwork-operations/.github
 cd .github
-# edit profile/README.md or a file under .github/, then open a pull request
+# edit profile/README.md or a file under .github/ that is not marked [synced] above, then open a pull request
 ```
 
 There is nothing to install or build. No environment variables or secrets.
