@@ -1,0 +1,70 @@
+name: CI
+
+# Two checks, one run per commit (and weekly, since a repository or issue type can change without a commit here):
+#
+# templates-and-links: GitHub hides an invalid issue form (or a bad config.yml) without any error. This fails instead.
+#
+# template-targets: every organization repository still has the labels the issue templates apply (feature.yml:
+# needs-triage) and the organization still has the issue types they set (Bug, Task, Feature, Epic, Initiative).
+# GitHub drops an unknown label or type silently, so without this a new repository or a renamed type would leave
+# issues unlabelled or untyped with no error. GITHUB_TOKEN cannot list or read other repositories, so the job uses
+# the organization's GitHub App: variable ORG_APP_ID and secret ORG_APP_PRIVATE_KEY (the App needs Issues: read,
+# Metadata: read and Organization: Issue types read). Without them the job passes with a "missing access" warning.
+on:
+  push:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: "template-targets: check only these repositories (space separated); empty checks every repository"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  templates-and-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - name: Issue templates, config.yml and external links
+        run: python3 .github/scripts/check-templates.py
+
+  template-targets:
+    name: Labels and issue types the templates rely on
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit test the checker
+        run: python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
+
+      - name: Get the organization App token
+        id: app
+        if: vars.ORG_APP_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.ORG_APP_ID }}
+          private-key: ${{ secrets.ORG_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Check every repository and the organization
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          ORG: ${{ github.repository_owner }}
+          REPOS: ${{ inputs.repos }}
+          HAS_APP_TOKEN: ${{ steps.app.outputs.token != '' }}
+        run: |
+          if [ "$HAS_APP_TOKEN" != "true" ]; then
+            echo "::warning::No organization App token (variable ORG_APP_ID, secret ORG_APP_PRIVATE_KEY): other repositories may not be readable"
+          fi
+          python3 .github/scripts/check_template_targets.py

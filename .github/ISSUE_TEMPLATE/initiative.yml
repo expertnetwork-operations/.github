@@ -32,12 +32,14 @@ body:
     id: quarter
     attributes:
       label: Target quarter
+      # Refreshed each quarter: drop the quarter that is ending and add one at the end, keeping six quarters plus Later.
       options:
-        - 2026 Q4
         - 2027 Q1
         - 2027 Q2
         - 2027 Q3
         - 2027 Q4
+        - 2028 Q1
+        - 2028 Q2
         - Later
     validations:
       required: true

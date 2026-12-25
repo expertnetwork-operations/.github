@@ -21,7 +21,11 @@ The special `.github` repository of the [expertnetwork-operations](https://githu
 
 ## Tech stack
 
-Markdown, Markdown issue templates and GitHub issue-form YAML. No build or runtime.
+Markdown, Markdown issue templates and GitHub issue-form YAML, and one GitHub Actions workflow (`ci.yml`) with two Python checks.
+
+The template-targets check: GitHub silently drops a label a repository lacks or an issue type the organization lacks, so it fails when a repository using these defaults has no `needs-triage` label or the organization is missing Bug, Task, Feature, Epic or Initiative. It reads other repositories with the organization App (variable `ORG_APP_ID`, secret `ORG_APP_PRIVATE_KEY`); without them it passes with a missing-access warning. Run one repository by hand: Actions, CI, Run workflow, `repos`.
+
+The templates-and-links check runs `.github/scripts/check-templates.py` (Python 3 and PyYAML). GitHub gives no error for a broken issue form: it just disappears from the issue chooser. The check fails instead when a form does not parse, lacks `name`, `description` or a non-empty `body`, has a field without a label or a repeated `id`, or sets a `type` other than Task, Bug, Feature, Initiative or Epic; when a Markdown template lacks `name`/`about` front matter; when `config.yml` is malformed; or when an external link in `README.md`, `SECURITY.md`, `profile/README.md` or `config.yml` does not answer 2xx (private github.com links are skipped). Run it locally with `python3 .github/scripts/check-templates.py` (add `--no-links` to skip the network).
 
 ## Repository structure
 
@@ -35,6 +39,9 @@ profile/README.md                           the organization profile shown on gi
 .github/ISSUE_TEMPLATE/initiative.yml       Initiative form (type Initiative)
 .github/ISSUE_TEMPLATE/work-item.md         Work item template (type Task) [synced]
 .github/pull_request_template.md            default pull request template [synced]
+.github/scripts/check-templates.py          checks issue forms, Markdown templates, config.yml and external links
+.github/scripts/check_template_targets.py   checks every repository has the labels, and the org the issue types, the templates use
+.github/workflows/ci.yml                    CI: runs both checks on every push and weekly
 README.md                                   this file
 SECURITY.md                                 organization security policy (the default for every repository)
 ```
@@ -60,11 +67,43 @@ cd .github
 # edit profile/README.md or a file under .github/ that is not marked [synced] above, then open a pull request
 ```
 
-There is nothing to install or build. No environment variables or secrets.
+There is nothing to install or build. No environment variables or secrets. Before pushing a template change, `pip install pyyaml && python3 .github/scripts/check-templates.py`.
 
 ## Deployment
 
 Changes take effect as soon as they reach `main`: the profile on https://github.com/expertnetwork-operations updates at once, and the default templates apply to every repository without its own. This repository must stay **public** for GitHub to use it and show the profile. A repository with its own `.github/ISSUE_TEMPLATE/` folder or pull request template uses those instead.
+
+### Branch protection on `main`
+
+Because anything on `main` is live at once, `main` has classic branch protection (organization rulesets need a paid plan; classic protection on a public repository is free):
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Require a pull request before merging | on, **0** approvals | every change goes through a pull request; 0 approvals so the merge train still lands a ready one |
+| Include administrators (`enforce_admins`) | on | a direct push to `main` is refused for everyone, admins included |
+| Allow force pushes | off | history on `main` cannot be rewritten |
+| Allow deletions | off | `main` cannot be deleted |
+| Required status checks | none yet | CI (`templates-and-links`) runs on every push but is not required yet; to require it, set `required_status_checks` below |
+
+Apply or re-apply it as the organization's GitHub App (repository admin), and check it:
+
+```sh
+gh api -X PUT repos/expertnetwork-operations/.github/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": null,
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 0,
+    "dismiss_stale_reviews": false,
+    "require_code_owner_reviews": false
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+gh api repos/expertnetwork-operations/.github/branches/main/protection
+```
 
 ## Related repositories
 
@@ -83,3 +122,15 @@ The full policy is [SECURITY.md](SECURITY.md).
 ## License / ownership
 
 Proprietary — © Moraph LLC. All rights reserved.
+
+<!-- factory:current-work -->
+
+## Current work
+
+What Moraph Factory's agents are working on in this repository, refreshed automatically (2026-12-25). Each issue holds the detail.
+
+**In progress**
+
+- [Check each repository still has the labels and issue types the forms rely on](https://github.com/expertnetwork-operations/.github/issues/16) (in progress)
+
+<!-- /factory:current-work -->
