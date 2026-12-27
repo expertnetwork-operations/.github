@@ -3,11 +3,12 @@ name: Decision needed
 about: A person must choose. One clear question, the options with their cost, a recommendation, a deadline and a default.
 title: "Decide "
 type: Task
+labels: [needs-triage]
 ---
 
 <!-- Title: "Decide whether…" or "Decide which…", in plain words. Write it so the person can answer in one word.
 Never ask an open question ("thoughts?") when a choice can be offered. The standard:
-https://github.com/moraph-com/factory/blob/main/docs/work-tracking-writing-standard.md, sections 4.5 and 6.3 ("Request for a person"). -->
+Moraph's writing standard for work records, sections 4.5 and 6.3 ("Request for a person"). -->
 
 ## Status at a glance
 
