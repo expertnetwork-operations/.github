@@ -1,7 +1,7 @@
 name: Initiative
 description: A portfolio-level outcome spanning a quarter or more; parent of Epics
-title: "[Initiative] "
 type: Initiative
+labels: [needs-triage]
 body:
   - type: markdown
     attributes:
@@ -49,6 +49,6 @@ body:
     id: epics
     attributes:
       label: Candidate epics
-      value: |
+      placeholder: |
         - [ ] 
         - [ ] 
