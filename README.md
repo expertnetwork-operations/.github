@@ -83,14 +83,17 @@ Because anything on `main` is live at once, `main` has classic branch protection
 | Include administrators (`enforce_admins`) | on | a direct push to `main` is refused for everyone, admins included |
 | Allow force pushes | off | history on `main` cannot be rewritten |
 | Allow deletions | off | `main` cannot be deleted |
-| Required status checks | none yet | CI (`templates-and-links`) runs on every push but is not required yet; to require it, set `required_status_checks` below |
+| Required status checks | `templates-and-links` and `Labels and issue types the templates rely on`, not strict | a pull request cannot merge while CI is red, so a broken issue form never reaches every repository; not strict, so the merge train need not rebase each branch onto the newest `main` first |
 
 Apply or re-apply it as the organization's GitHub App (repository admin), and check it:
 
 ```sh
 gh api -X PUT repos/expertnetwork-operations/.github/branches/main/protection --input - <<'JSON'
 {
-  "required_status_checks": null,
+  "required_status_checks": {
+    "strict": false,
+    "contexts": ["templates-and-links", "Labels and issue types the templates rely on"]
+  },
   "enforce_admins": true,
   "required_pull_request_reviews": {
     "required_approving_review_count": 0,
@@ -102,7 +105,7 @@ gh api -X PUT repos/expertnetwork-operations/.github/branches/main/protection --
   "allow_deletions": false
 }
 JSON
-gh api repos/expertnetwork-operations/.github/branches/main/protection
+gh api repos/expertnetwork-operations/.github/branches/main/protection -q .required_status_checks.contexts
 ```
 
 ## Related repositories
