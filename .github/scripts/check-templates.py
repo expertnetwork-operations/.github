@@ -7,6 +7,7 @@ contact links. This script fails loudly instead.
 
   python3 .github/scripts/check-templates.py            # templates and links
   python3 .github/scripts/check-templates.py --no-links # templates only (offline)
+  python3 .github/scripts/check-templates.py --no-links --templates DIR  # check another folder
 
 Exit status 0 when everything passes, 1 when anything is wrong.
 """
@@ -25,7 +26,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEMPLATE_DIR = os.path.join(ROOT, ".github", "ISSUE_TEMPLATE")
 ISSUE_TYPES = {"Task", "Bug", "Feature", "Initiative", "Epic"}
 FORM_ITEM_TYPES = {"markdown", "textarea", "input", "dropdown", "checkboxes"}
-LINK_FILES = ["README.md", "SECURITY.md", "profile/README.md", ".github/ISSUE_TEMPLATE/config.yml"]
+# Fixed files, plus every issue template and the pull request template (link_files()): a dead
+# link in a template reaches every new issue and pull request in the organization.
+LINK_FILES = ["README.md", "SECURITY.md", "profile/README.md", ".github/pull_request_template.md"]
 # github.com links are checked only where they are public: the organization page and this
 # repository. Everything else in the organization (and its sibling) is private and 404s.
 PUBLIC_GITHUB = re.compile(r"^https://github\.com/expertnetwork-operations(/\.github(/.*)?)?/?$")
@@ -88,6 +91,29 @@ def check_quarter_options(path, where, options, today):
                   f'before "Later"')
 
 
+def check_options(path, where, kind, options):
+    """GitHub drops the whole form when options break these rules."""
+    if not isinstance(options, list) or not options:
+        err(path, f'{where} ({kind}) has no "attributes.options" list')
+        return
+    seen = set()
+    for j, opt in enumerate(options):
+        at = f"{where} ({kind}) options[{j}]"
+        if kind == "checkboxes":
+            if not isinstance(opt, dict) or not isinstance(opt.get("label"), str) or not opt["label"].strip():
+                err(path, f'{at} must be a mapping with a "label" (- label: ...), not {opt!r}')
+                continue
+            if "required" in opt and not isinstance(opt["required"], bool):
+                err(path, f'{at} "required" must be true or false')
+        else:
+            if not isinstance(opt, str) or not opt.strip():
+                err(path, f"{at} must be a non-empty string, not {opt!r}")
+                continue
+            if opt in seen:
+                err(path, f'{at} "{opt}" is listed twice (dropdown options must be unique)')
+            seen.add(opt)
+
+
 def check_form(path, today=None):
     if today is None:
         today = datetime.now(timezone.utc).date()
@@ -104,6 +130,10 @@ def check_form(path, today=None):
         if not isinstance(doc.get(key), str) or not doc[key].strip():
             err(path, f'missing or empty "{key}"')
     check_type(path, doc.get("type"))
+    labels = doc.get("labels")
+    if labels is not None and not isinstance(labels, str) and not (
+            isinstance(labels, list) and all(isinstance(x, str) and x.strip() for x in labels)):
+        err(path, '"labels" must be a string or a list of strings')
     body = doc.get("body")
     if not isinstance(body, list) or not body:
         err(path, 'missing or empty "body"')
@@ -130,10 +160,11 @@ def check_form(path, today=None):
             has_input = True
             if not attrs.get("label"):
                 err(path, f'{where} ({kind}) has no "attributes.label"')
-            if kind in ("dropdown", "checkboxes") and not attrs.get("options"):
-                err(path, f'{where} ({kind}) has no "attributes.options"')
-            elif kind == "dropdown" and item.get("id") == QUARTER_FIELD_ID:
-                check_quarter_options(path, where, attrs["options"], today)
+            if kind in ("dropdown", "checkboxes"):
+                check_options(path, where, kind, attrs.get("options"))
+                opts = attrs.get("options")
+                if kind == "dropdown" and item.get("id") == QUARTER_FIELD_ID and isinstance(opts, list) and opts:
+                    check_quarter_options(path, where, opts, today)
         item_id = item.get("id")
         if item_id is not None:
             if not re.fullmatch(r"[A-Za-z0-9_-]+", str(item_id)):
@@ -193,10 +224,10 @@ def check_config(path):
             err(path, f'contact_links[{i}] url "{link["url"]}" is not a full URL')
 
 
-def check_templates():
-    files = sorted(glob.glob(os.path.join(TEMPLATE_DIR, "*")))
+def check_templates(template_dir=TEMPLATE_DIR):
+    files = sorted(glob.glob(os.path.join(template_dir, "*")))
     if not files:
-        err(TEMPLATE_DIR, "no issue templates found")
+        err(template_dir, "no issue templates found")
     for path in files:
         name = os.path.basename(path)
         if name in ("config.yml", "config.yaml"):
@@ -213,9 +244,15 @@ def check_templates():
 URL_RE = re.compile(r"https?://[^\s<>()\"'`\]\[]+")
 
 
+def link_files():
+    templates = sorted(glob.glob(os.path.join(TEMPLATE_DIR, "*")))
+    return LINK_FILES + [os.path.relpath(p, ROOT) for p in templates if os.path.isfile(p)]
+
+
 def collect_links():
+    """Map each URL to every file it appears in, in link_files() order."""
     urls = {}
-    for rel in LINK_FILES:
+    for rel in link_files():
         path = os.path.join(ROOT, rel)
         if not os.path.exists(path):
             err(path, "is missing")
@@ -223,7 +260,9 @@ def collect_links():
         with open(path, encoding="utf-8") as f:
             for url in URL_RE.findall(f.read()):
                 url = url.rstrip(".,;:*_")
-                urls.setdefault(url, rel)
+                sources = urls.setdefault(url, [])
+                if rel not in sources:
+                    sources.append(rel)
     return urls
 
 
@@ -242,9 +281,10 @@ def fetch(url):
 def check_links():
     urls = collect_links()
     checked = 0
-    for url, rel in sorted(urls.items()):
+    for url, sources in sorted(urls.items()):
+        where = ", ".join(sources)
         if url.startswith("https://github.com/") and not PUBLIC_GITHUB.match(url.split("#")[0]):
-            print(f"skip  {url} (private github.com)")
+            print(f"skip  {url} (private github.com)  in {where}")
             continue
         status = None
         for attempt in range(3):
@@ -254,14 +294,17 @@ def check_links():
             time.sleep(2 * (attempt + 1))
         checked += 1
         ok = isinstance(status, int) and 200 <= status < 300
-        print(f"{'ok  ' if ok else 'FAIL'}  {status}  {url}")
+        print(f"{'ok  ' if ok else 'FAIL'}  {status}  {url}  in {where}")
         if not ok:
-            errors.append(f"{rel}: link {url} answered {status}")
+            errors.append(f"{where}: link {url} answered {status}")
     return checked
 
 
 def main():
-    files = check_templates()
+    template_dir = TEMPLATE_DIR
+    if "--templates" in sys.argv:
+        template_dir = os.path.abspath(sys.argv[sys.argv.index("--templates") + 1])
+    files = check_templates(template_dir)
     print(f"checked {len(files)} issue template files")
     if "--no-links" not in sys.argv:
         print(f"checked {check_links()} links")
