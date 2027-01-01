@@ -7,6 +7,7 @@ contact links. This script fails loudly instead.
 
   python3 .github/scripts/check-templates.py            # templates and links
   python3 .github/scripts/check-templates.py --no-links # templates only (offline)
+  python3 .github/scripts/check-templates.py --no-links --templates DIR  # check another folder
 
 Exit status 0 when everything passes, 1 when anything is wrong.
 """
@@ -41,6 +42,29 @@ def check_type(path, value):
         err(path, f'type "{value}" is not an organization issue type ({", ".join(sorted(ISSUE_TYPES))})')
 
 
+def check_options(path, where, kind, options):
+    """GitHub drops the whole form when options break these rules."""
+    if not isinstance(options, list) or not options:
+        err(path, f'{where} ({kind}) has no "attributes.options" list')
+        return
+    seen = set()
+    for j, opt in enumerate(options):
+        at = f"{where} ({kind}) options[{j}]"
+        if kind == "checkboxes":
+            if not isinstance(opt, dict) or not isinstance(opt.get("label"), str) or not opt["label"].strip():
+                err(path, f'{at} must be a mapping with a "label" (- label: ...), not {opt!r}')
+                continue
+            if "required" in opt and not isinstance(opt["required"], bool):
+                err(path, f'{at} "required" must be true or false')
+        else:
+            if not isinstance(opt, str) or not opt.strip():
+                err(path, f"{at} must be a non-empty string, not {opt!r}")
+                continue
+            if opt in seen:
+                err(path, f'{at} "{opt}" is listed twice (dropdown options must be unique)')
+            seen.add(opt)
+
+
 def check_form(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -55,6 +79,10 @@ def check_form(path):
         if not isinstance(doc.get(key), str) or not doc[key].strip():
             err(path, f'missing or empty "{key}"')
     check_type(path, doc.get("type"))
+    labels = doc.get("labels")
+    if labels is not None and not isinstance(labels, str) and not (
+            isinstance(labels, list) and all(isinstance(x, str) and x.strip() for x in labels)):
+        err(path, '"labels" must be a string or a list of strings')
     body = doc.get("body")
     if not isinstance(body, list) or not body:
         err(path, 'missing or empty "body"')
@@ -81,8 +109,8 @@ def check_form(path):
             has_input = True
             if not attrs.get("label"):
                 err(path, f'{where} ({kind}) has no "attributes.label"')
-            if kind in ("dropdown", "checkboxes") and not attrs.get("options"):
-                err(path, f'{where} ({kind}) has no "attributes.options"')
+            if kind in ("dropdown", "checkboxes"):
+                check_options(path, where, kind, attrs.get("options"))
         item_id = item.get("id")
         if item_id is not None:
             if not re.fullmatch(r"[A-Za-z0-9_-]+", str(item_id)):
@@ -142,10 +170,10 @@ def check_config(path):
             err(path, f'contact_links[{i}] url "{link["url"]}" is not a full URL')
 
 
-def check_templates():
-    files = sorted(glob.glob(os.path.join(TEMPLATE_DIR, "*")))
+def check_templates(template_dir=TEMPLATE_DIR):
+    files = sorted(glob.glob(os.path.join(template_dir, "*")))
     if not files:
-        err(TEMPLATE_DIR, "no issue templates found")
+        err(template_dir, "no issue templates found")
     for path in files:
         name = os.path.basename(path)
         if name in ("config.yml", "config.yaml"):
@@ -210,7 +238,10 @@ def check_links():
 
 
 def main():
-    files = check_templates()
+    template_dir = TEMPLATE_DIR
+    if "--templates" in sys.argv:
+        template_dir = os.path.abspath(sys.argv[sys.argv.index("--templates") + 1])
+    files = check_templates(template_dir)
     print(f"checked {len(files)} issue template files")
     if "--no-links" not in sys.argv:
         print(f"checked {check_links()} links")
