@@ -5,7 +5,7 @@ GitHub silently drops a label a repository does not have and an issue type the o
 issue filed from a template arrives unlabelled or untyped with no error. This script reads the default templates in
 .github/ISSUE_TEMPLATE, then asks the GitHub API:
 
-  * for each organization repository that uses these defaults (not archived, no ISSUE_TEMPLATE folder of its own),
+  * for each organization repository that uses these defaults (not archived, no ISSUE_TEMPLATE folder of its own in .github/, the root or docs/),
     whether it has every label a template applies;
   * whether the organization has every issue type a template sets.
 
@@ -27,6 +27,8 @@ from pathlib import Path
 
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "ISSUE_TEMPLATE"
+# Where GitHub looks for a repository's own issue templates; one there replaces these defaults.
+OWN_TEMPLATE_DIRS = (".github/ISSUE_TEMPLATE", "ISSUE_TEMPLATE", "docs/ISSUE_TEMPLATE")
 
 
 class NoAccess(Exception):
@@ -149,7 +151,9 @@ def check(org, wanted_labels, wanted_types, get, only_repos=None):
             continue
         quoted = urllib.parse.quote(name)
         try:
-            if name != ".github" and get(f"/repos/{org}/{quoted}/contents/.github/ISSUE_TEMPLATE") is not None:
+            if name != ".github" and any(
+                get(f"/repos/{org}/{quoted}/contents/{folder}") is not None for folder in OWN_TEMPLATE_DIRS
+            ):
                 notes.append(f"{name}: has its own issue templates, skipped")
                 continue
             labels = get(f"/repos/{org}/{quoted}/labels?per_page=100")

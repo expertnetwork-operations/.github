@@ -5,15 +5,16 @@ import check_template_targets as c
 TYPES = [{"name": n, "is_enabled": True} for n in ("Bug", "Task", "Feature", "Epic", "Initiative")]
 
 
-def fake_api(repo_labels, types=TYPES, own_templates=()):
+def fake_api(repo_labels, types=TYPES, own_templates=(), template_dir=".github/ISSUE_TEMPLATE"):
     def get(path):
         if path.startswith("/orgs/acme/issue-types"):
             return types
         if path.startswith("/orgs/acme/repos"):
             return [{"name": n, "archived": False} for n in repo_labels]
         repo = path.split("/")[3]
-        if path.endswith("/contents/.github/ISSUE_TEMPLATE"):
-            return [{}] if repo in own_templates else None
+        if "/contents/" in path:
+            folder = path.split("/contents/", 1)[1]
+            return [{}] if repo in own_templates and folder == template_dir else None
         if "/labels" in path:
             return None if repo not in repo_labels else [{"name": n} for n in repo_labels[repo]]
         raise AssertionError(path)
@@ -51,6 +52,13 @@ class TemplateTargets(unittest.TestCase):
         problems, _, notes = c.check("acme", self.labels, self.types, fake_api({"own": []}, own_templates=("own",)))
         self.assertEqual(problems, [])
         self.assertIn("own: has its own issue templates, skipped", notes)
+
+    def test_skips_repo_with_templates_in_docs(self):
+        for folder in ("docs/ISSUE_TEMPLATE", "ISSUE_TEMPLATE"):
+            problems, _, notes = c.check("acme", self.labels, self.types,
+                                         fake_api({"own": []}, own_templates=("own",), template_dir=folder))
+            self.assertEqual(problems, [], folder)
+            self.assertIn("own: has its own issue templates, skipped", notes)
 
     def test_missing_access_is_recorded_not_failed(self):
         def get(path):
