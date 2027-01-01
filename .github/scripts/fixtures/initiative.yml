@@ -1,0 +1,8 @@
+name: Initiative
+description: Fixture for test_check_template_targets.py, not a real template; it sets a type and applies no label.
+type: Initiative
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why

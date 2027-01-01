@@ -3,21 +3,26 @@ import io
 import json
 import unittest
 import urllib.error
+from pathlib import Path
 
 import check_template_targets as c
+
+# Small fixed templates, so editing the real ones in .github/ISSUE_TEMPLATE never breaks these tests.
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 TYPES = [{"name": n, "is_enabled": True} for n in ("Bug", "Task", "Feature", "Epic", "Initiative")]
 
 
-def fake_api(repo_labels, types=TYPES, own_templates=()):
+def fake_api(repo_labels, types=TYPES, own_templates=(), template_dir=".github/ISSUE_TEMPLATE"):
     def get(path):
         if path.startswith("/orgs/acme/issue-types"):
             return types
         if path.startswith("/orgs/acme/repos"):
             return [{"name": n, "archived": False} for n in repo_labels]
         repo = path.split("/")[3]
-        if path.endswith("/contents/.github/ISSUE_TEMPLATE"):
-            return [{}] if repo in own_templates else None
+        if "/contents/" in path:
+            folder = path.split("/contents/", 1)[1]
+            return [{}] if repo in own_templates and folder == template_dir else None
         if "/labels" in path:
             return None if repo not in repo_labels else [{"name": n} for n in repo_labels[repo]]
         raise AssertionError(path)
@@ -26,11 +31,18 @@ def fake_api(repo_labels, types=TYPES, own_templates=()):
 
 class TemplateTargets(unittest.TestCase):
     def setUp(self):
-        self.labels, self.types = c.read_templates()
+        self.labels, self.types = c.read_templates(directory=FIXTURES)
 
     def test_templates_are_read(self):
-        self.assertEqual(sorted(self.labels), ["needs-triage"])
-        self.assertEqual(sorted(self.types), ["Bug", "Epic", "Feature", "Initiative", "Task"])
+        self.assertEqual(self.labels, {"needs-triage": ["bug.md", "feature.yml"]})
+        self.assertEqual(self.types, {"Bug": ["bug.md"], "Feature": ["feature.yml"], "Initiative": ["initiative.yml"]})
+
+    def test_live_templates_parse(self):
+        labels, types = c.read_templates()
+        self.assertTrue(types, "no template in .github/ISSUE_TEMPLATE sets an issue type")
+        for found in (labels, types):
+            for name, files in found.items():
+                self.assertTrue(name.strip() and files, (name, files))
 
     def test_passes_when_everything_is_there(self):
         problems, no_access, _ = c.check("acme", self.labels, self.types,
@@ -39,8 +51,7 @@ class TemplateTargets(unittest.TestCase):
 
     def test_fails_for_a_repo_without_needs_triage(self):
         problems, _, _ = c.check("acme", self.labels, self.types, fake_api({"app": ["needs-triage"], "new": ["bug"]}))
-        self.assertEqual(problems, ["new: no label 'needs-triage' (applied by bug.md, decision-needed.md, "
-                                    "epic.yml, feature.yml, initiative.yml, work-item.md)"])
+        self.assertEqual(problems, ["new: no label 'needs-triage' (applied by bug.md, feature.yml)"])
 
     def test_fails_when_pointed_at_one_repo_without_needs_triage(self):
         problems, _, _ = c.check("acme", self.labels, self.types, fake_api({"new": []}), only_repos=["new"])
@@ -55,6 +66,13 @@ class TemplateTargets(unittest.TestCase):
         problems, _, notes = c.check("acme", self.labels, self.types, fake_api({"own": []}, own_templates=("own",)))
         self.assertEqual(problems, [])
         self.assertIn("own: has its own issue templates, skipped", notes)
+
+    def test_skips_repo_with_templates_in_docs(self):
+        for folder in ("docs/ISSUE_TEMPLATE", "ISSUE_TEMPLATE"):
+            problems, _, notes = c.check("acme", self.labels, self.types,
+                                         fake_api({"own": []}, own_templates=("own",), template_dir=folder))
+            self.assertEqual(problems, [], folder)
+            self.assertIn("own: has its own issue templates, skipped", notes)
 
     def test_missing_access_is_recorded_not_failed(self):
         def get(path):

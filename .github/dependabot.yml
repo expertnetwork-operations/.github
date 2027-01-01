@@ -1,0 +1,12 @@
+# Keeps the actions in .github/workflows on their current majors (GitHub retires old Node runtimes under them).
+# A dependabot.yml here covers this repository only: other organization repositories need their own.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"

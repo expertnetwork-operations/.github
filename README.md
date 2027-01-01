@@ -25,7 +25,7 @@ Markdown, Markdown issue templates and GitHub issue-form YAML, and one GitHub Ac
 
 The template-targets check: GitHub silently drops a label a repository lacks or an issue type the organization lacks, so it fails when a repository using these defaults has no `needs-triage` label or the organization is missing Bug, Task, Feature, Epic or Initiative. It reads other repositories with the organization App (variable `ORG_APP_ID`, secret `ORG_APP_PRIVATE_KEY`); without them it passes with a missing-access warning. Run one repository by hand: Actions, CI, Run workflow, `repos`.
 
-The templates-and-links check runs `.github/scripts/check-templates.py` (Python 3 and PyYAML). GitHub gives no error for a broken issue form: it just disappears from the issue chooser. The check fails instead when a form does not parse, lacks `name`, `description` or a non-empty `body`, has a field without a label or a repeated `id`, or sets a `type` other than Task, Bug, Feature, Initiative or Epic; when a Markdown template lacks `name`/`about` front matter; when `config.yml` is malformed; or when an external link in `README.md`, `SECURITY.md`, `profile/README.md` or `config.yml` does not answer 2xx (private github.com links are skipped). Run it locally with `python3 .github/scripts/check-templates.py` (add `--no-links` to skip the network).
+The templates-and-links check runs `.github/scripts/check-templates.py` (Python 3 and PyYAML). GitHub gives no error for a broken issue form: it just disappears from the issue chooser. The check fails instead when a form does not parse, lacks `name`, `description` or a non-empty `body`, has a field without a label or a repeated `id`, or sets a `type` other than Task, Bug, Feature, Initiative or Epic; when a Markdown template lacks `name`/`about` front matter; when `config.yml` is malformed; or when an external link in `README.md`, `SECURITY.md`, `profile/README.md`, any file in `.github/ISSUE_TEMPLATE` or `.github/pull_request_template.md` does not answer 2xx (private github.com links are skipped). Each link line names every file the link appears in. Run it locally with `python3 .github/scripts/check-templates.py` (add `--no-links` to skip the network).
 
 ## Repository structure
 
@@ -39,7 +39,7 @@ profile/README.md                           the organization profile shown on gi
 .github/ISSUE_TEMPLATE/initiative.yml       Initiative form (type Initiative)
 .github/ISSUE_TEMPLATE/work-item.md         Work item template (type Task) [synced]
 .github/pull_request_template.md            default pull request template [synced]
-.github/scripts/check-templates.py          checks issue forms, Markdown templates, config.yml and external links
+.github/scripts/check-templates.py          checks issue forms, Markdown templates, config.yml and external links (templates included)
 .github/scripts/check_template_targets.py   checks every repository has the labels, and the org the issue types, the templates use
 .github/workflows/ci.yml                    CI: runs both checks on every push and weekly
 README.md                                   this file

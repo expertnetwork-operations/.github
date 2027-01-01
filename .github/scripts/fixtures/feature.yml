@@ -1,0 +1,10 @@
+name: Feature
+description: Fixture for test_check_template_targets.py, not a real template.
+type: Feature
+labels:
+  - needs-triage
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
