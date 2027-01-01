@@ -17,6 +17,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 
 import yaml
 
@@ -28,6 +29,13 @@ LINK_FILES = ["README.md", "SECURITY.md", "profile/README.md", ".github/ISSUE_TE
 # github.com links are checked only where they are public: the organization page and this
 # repository. Everything else in the organization (and its sibling) is private and 404s.
 PUBLIC_GITHUB = re.compile(r"^https://github\.com/expertnetwork-operations(/\.github(/.*)?)?/?$")
+
+# The Initiative form's "Target quarter" dropdown: the current UTC quarter first, then the
+# following quarters in order, QUARTERS_OFFERED in all, then "Later". The weekly scheduled CI
+# run fails on the first Monday of a new quarter until someone refreshes the list.
+QUARTER_FIELD_ID = "quarter"
+QUARTERS_OFFERED = 8
+QUARTER_RE = re.compile(r"(\d{4}) Q([1-4])")
 
 errors = []
 
@@ -41,7 +49,48 @@ def check_type(path, value):
         err(path, f'type "{value}" is not an organization issue type ({", ".join(sorted(ISSUE_TYPES))})')
 
 
-def check_form(path):
+def quarter_label(year, q):
+    return f"{year} Q{q}"
+
+
+def expected_quarters(today):
+    year, q = today.year, (today.month - 1) // 3 + 1
+    labels = []
+    for _ in range(QUARTERS_OFFERED):
+        labels.append(quarter_label(year, q))
+        year, q = (year + 1, 1) if q == 4 else (year, q + 1)
+    return labels + ["Later"]
+
+
+def check_quarter_options(path, where, options, today):
+    options = [str(o) for o in options]
+    expected = expected_quarters(today)
+    if options == expected:
+        return
+    if not options or options[-1] != "Later":
+        err(path, f'{where} (Target quarter) must end with "Later"')
+    quarters = options[:-1] if options and options[-1] == "Later" else options
+    bad = [o for o in quarters if not QUARTER_RE.fullmatch(o)]
+    if bad:
+        err(path, f'{where} (Target quarter) has options that are not "YYYY Qn": {", ".join(bad)}')
+        return
+    if quarters and quarters[0] != expected[0]:
+        err(path, f'{where} (Target quarter) starts at {quarters[0]}, but the current UTC quarter is '
+                  f'{expected[0]}: drop the quarters that have ended and add new ones at the end')
+    for a, b in zip(quarters, quarters[1:]):
+        y, q = map(int, QUARTER_RE.fullmatch(a).groups())
+        nxt = quarter_label(y + 1, 1) if q == 4 else quarter_label(y, q + 1)
+        if b != nxt:
+            err(path, f'{where} (Target quarter) goes from {a} to {b}; quarters must be consecutive')
+            break
+    if len(quarters) != QUARTERS_OFFERED:
+        err(path, f'{where} (Target quarter) offers {len(quarters)} quarters, not {QUARTERS_OFFERED}, '
+                  f'before "Later"')
+
+
+def check_form(path, today=None):
+    if today is None:
+        today = datetime.now(timezone.utc).date()
     try:
         with open(path, encoding="utf-8") as f:
             doc = yaml.safe_load(f)
@@ -83,6 +132,8 @@ def check_form(path):
                 err(path, f'{where} ({kind}) has no "attributes.label"')
             if kind in ("dropdown", "checkboxes") and not attrs.get("options"):
                 err(path, f'{where} ({kind}) has no "attributes.options"')
+            elif kind == "dropdown" and item.get("id") == QUARTER_FIELD_ID:
+                check_quarter_options(path, where, attrs["options"], today)
         item_id = item.get("id")
         if item_id is not None:
             if not re.fullmatch(r"[A-Za-z0-9_-]+", str(item_id)):
