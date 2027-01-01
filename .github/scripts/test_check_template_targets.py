@@ -35,7 +35,8 @@ class TemplateTargets(unittest.TestCase):
 
     def test_fails_for_a_repo_without_needs_triage(self):
         problems, _, _ = c.check("acme", self.labels, self.types, fake_api({"app": ["needs-triage"], "new": ["bug"]}))
-        self.assertEqual(problems, ["new: no label 'needs-triage' (applied by feature.yml)"])
+        self.assertEqual(problems, ["new: no label 'needs-triage' (applied by bug.md, decision-needed.md, "
+                                    "epic.yml, feature.yml, initiative.yml, work-item.md)"])
 
     def test_fails_when_pointed_at_one_repo_without_needs_triage(self):
         problems, _, _ = c.check("acme", self.labels, self.types, fake_api({"new": []}), only_repos=["new"])
