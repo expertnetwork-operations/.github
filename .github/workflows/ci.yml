@@ -4,8 +4,8 @@ name: CI
 #
 # templates-and-links: GitHub hides an invalid issue form (or a bad config.yml) without any error. This fails instead.
 #
-# template-targets: every organization repository still has the labels the issue templates apply (feature.yml:
-# needs-triage) and the organization still has the issue types they set (Bug, Task, Feature, Epic, Initiative).
+# template-targets: every organization repository still has the label every issue template applies
+# (needs-triage) and the organization still has the issue types they set (Bug, Task, Feature, Epic, Initiative).
 # GitHub drops an unknown label or type silently, so without this a new repository or a renamed type would leave
 # issues unlabelled or untyped with no error. GITHUB_TOKEN cannot list or read other repositories, so the job uses
 # the organization's GitHub App: variable ORG_APP_ID and secret ORG_APP_PRIVATE_KEY (the App needs Issues: read,
@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install pyyaml==6.0.2
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Unit test the checker
         run: python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
@@ -51,7 +51,7 @@ jobs:
         id: app
         if: vars.ORG_APP_ID != ''
         continue-on-error: true
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.ORG_APP_ID }}
           private-key: ${{ secrets.ORG_APP_PRIVATE_KEY }}
