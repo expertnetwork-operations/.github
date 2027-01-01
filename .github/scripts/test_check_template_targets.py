@@ -1,4 +1,8 @@
+import email.message
+import io
+import json
 import unittest
+import urllib.error
 
 import check_template_targets as c
 
@@ -62,6 +66,70 @@ class TemplateTargets(unittest.TestCase):
     def test_parses_block_and_quoted_labels(self):
         self.assertEqual(c.parse_template('name: x\nlabels:\n  - "a b"\n  - c\ntype: Bug\n', False), (["a b", "c"], "Bug"))
         self.assertEqual(c.parse_template("---\nlabels: x, 'y'\n---\nlabels: no\n", True), (["x", "y"], None))
+
+
+def http_error(code, **headers):
+    hdrs = email.message.Message()
+    for key, value in headers.items():
+        hdrs[key.replace("_", "-")] = value
+    return urllib.error.HTTPError("https://api.github.com/x", code, "error", hdrs, io.BytesIO(b"{}"))
+
+
+class FakeResponse(io.BytesIO):
+    headers = {}
+
+
+def fake_urlopen(*outcomes):
+    """urlopen that raises or returns each outcome in turn; records the timeout of every call."""
+    calls = []
+
+    def urlopen(request, timeout=None):
+        calls.append(timeout)
+        outcome = outcomes[min(len(calls), len(outcomes)) - 1]
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return FakeResponse(json.dumps(outcome).encode())
+    urlopen.calls = calls
+    return urlopen
+
+
+class GitHubGet(unittest.TestCase):
+    def setUp(self):
+        self.labels, self.types = c.read_templates()
+        self.sleeps = []
+
+    def get(self, urlopen):
+        return lambda path: c.github_get(path, "token", urlopen=urlopen, sleep=self.sleeps.append)
+
+    def test_rate_limit_is_not_missing_access(self):
+        urlopen = fake_urlopen(http_error(403, x_ratelimit_remaining="0", x_ratelimit_reset="0"))
+        problems, no_access, _ = c.check("acme", self.labels, self.types, self.get(urlopen))
+        self.assertEqual(no_access, [])
+        self.assertEqual(len(problems), 2)
+        self.assertIn("rate limited (403)", problems[0])
+        self.assertEqual(len(urlopen.calls), 2 * c.ATTEMPTS)
+        self.assertEqual(len(self.sleeps), 2 * (c.ATTEMPTS - 1))
+
+    def test_rate_limit_is_retried_then_succeeds(self):
+        urlopen = fake_urlopen(http_error(429, retry_after="5"), [{"name": "a"}])
+        self.assertEqual(self.get(urlopen)("/x"), [{"name": "a"}])
+        self.assertEqual(self.sleeps, [5.0])
+
+    def test_plain_403_is_still_missing_access(self):
+        with self.assertRaises(c.NoAccess):
+            self.get(fake_urlopen(http_error(403, x_ratelimit_remaining="4999")))("/x")
+
+    def test_server_error_is_a_problem(self):
+        problems, no_access, _ = c.check("acme", self.labels, self.types, self.get(fake_urlopen(http_error(502))),
+                                         only_repos=["app"])
+        self.assertEqual(no_access, [])
+        self.assertTrue(problems and all("GitHub error 502" in p for p in problems))
+
+    def test_requests_have_a_timeout_and_a_hang_is_a_problem(self):
+        urlopen = fake_urlopen(TimeoutError("timed out"))
+        with self.assertRaises(c.GitHubError):
+            self.get(urlopen)("/x")
+        self.assertEqual(urlopen.calls, [c.TIMEOUT] * c.ATTEMPTS)
 
 
 if __name__ == "__main__":
