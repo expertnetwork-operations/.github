@@ -1,6 +1,10 @@
 import unittest
+from pathlib import Path
 
 import check_template_targets as c
+
+# Small fixed templates, so editing the real ones in .github/ISSUE_TEMPLATE never breaks these tests.
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 TYPES = [{"name": n, "is_enabled": True} for n in ("Bug", "Task", "Feature", "Epic", "Initiative")]
 
@@ -22,11 +26,18 @@ def fake_api(repo_labels, types=TYPES, own_templates=()):
 
 class TemplateTargets(unittest.TestCase):
     def setUp(self):
-        self.labels, self.types = c.read_templates()
+        self.labels, self.types = c.read_templates(directory=FIXTURES)
 
     def test_templates_are_read(self):
-        self.assertEqual(sorted(self.labels), ["needs-triage"])
-        self.assertEqual(sorted(self.types), ["Bug", "Epic", "Feature", "Initiative", "Task"])
+        self.assertEqual(self.labels, {"needs-triage": ["bug.md", "feature.yml"]})
+        self.assertEqual(self.types, {"Bug": ["bug.md"], "Feature": ["feature.yml"], "Initiative": ["initiative.yml"]})
+
+    def test_live_templates_parse(self):
+        labels, types = c.read_templates()
+        self.assertTrue(types, "no template in .github/ISSUE_TEMPLATE sets an issue type")
+        for found in (labels, types):
+            for name, files in found.items():
+                self.assertTrue(name.strip() and files, (name, files))
 
     def test_passes_when_everything_is_there(self):
         problems, no_access, _ = c.check("acme", self.labels, self.types,
@@ -35,8 +46,7 @@ class TemplateTargets(unittest.TestCase):
 
     def test_fails_for_a_repo_without_needs_triage(self):
         problems, _, _ = c.check("acme", self.labels, self.types, fake_api({"app": ["needs-triage"], "new": ["bug"]}))
-        self.assertEqual(problems, ["new: no label 'needs-triage' (applied by bug.md, decision-needed.md, "
-                                    "epic.yml, feature.yml, initiative.yml, work-item.md)"])
+        self.assertEqual(problems, ["new: no label 'needs-triage' (applied by bug.md, feature.yml)"])
 
     def test_fails_when_pointed_at_one_repo_without_needs_triage(self):
         problems, _, _ = c.check("acme", self.labels, self.types, fake_api({"new": []}), only_repos=["new"])
