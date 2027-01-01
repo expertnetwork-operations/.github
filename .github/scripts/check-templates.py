@@ -24,7 +24,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEMPLATE_DIR = os.path.join(ROOT, ".github", "ISSUE_TEMPLATE")
 ISSUE_TYPES = {"Task", "Bug", "Feature", "Initiative", "Epic"}
 FORM_ITEM_TYPES = {"markdown", "textarea", "input", "dropdown", "checkboxes"}
-LINK_FILES = ["README.md", "SECURITY.md", "profile/README.md", ".github/ISSUE_TEMPLATE/config.yml"]
+# Fixed files, plus every issue template and the pull request template (link_files()): a dead
+# link in a template reaches every new issue and pull request in the organization.
+LINK_FILES = ["README.md", "SECURITY.md", "profile/README.md", ".github/pull_request_template.md"]
 # github.com links are checked only where they are public: the organization page and this
 # repository. Everything else in the organization (and its sibling) is private and 404s.
 PUBLIC_GITHUB = re.compile(r"^https://github\.com/expertnetwork-operations(/\.github(/.*)?)?/?$")
@@ -162,9 +164,15 @@ def check_templates():
 URL_RE = re.compile(r"https?://[^\s<>()\"'`\]\[]+")
 
 
+def link_files():
+    templates = sorted(glob.glob(os.path.join(TEMPLATE_DIR, "*")))
+    return LINK_FILES + [os.path.relpath(p, ROOT) for p in templates if os.path.isfile(p)]
+
+
 def collect_links():
+    """Map each URL to every file it appears in, in link_files() order."""
     urls = {}
-    for rel in LINK_FILES:
+    for rel in link_files():
         path = os.path.join(ROOT, rel)
         if not os.path.exists(path):
             err(path, "is missing")
@@ -172,7 +180,9 @@ def collect_links():
         with open(path, encoding="utf-8") as f:
             for url in URL_RE.findall(f.read()):
                 url = url.rstrip(".,;:*_")
-                urls.setdefault(url, rel)
+                sources = urls.setdefault(url, [])
+                if rel not in sources:
+                    sources.append(rel)
     return urls
 
 
@@ -191,9 +201,10 @@ def fetch(url):
 def check_links():
     urls = collect_links()
     checked = 0
-    for url, rel in sorted(urls.items()):
+    for url, sources in sorted(urls.items()):
+        where = ", ".join(sources)
         if url.startswith("https://github.com/") and not PUBLIC_GITHUB.match(url.split("#")[0]):
-            print(f"skip  {url} (private github.com)")
+            print(f"skip  {url} (private github.com)  in {where}")
             continue
         status = None
         for attempt in range(3):
@@ -203,9 +214,9 @@ def check_links():
             time.sleep(2 * (attempt + 1))
         checked += 1
         ok = isinstance(status, int) and 200 <= status < 300
-        print(f"{'ok  ' if ok else 'FAIL'}  {status}  {url}")
+        print(f"{'ok  ' if ok else 'FAIL'}  {status}  {url}  in {where}")
         if not ok:
-            errors.append(f"{rel}: link {url} answered {status}")
+            errors.append(f"{where}: link {url} answered {status}")
     return checked
 
 
