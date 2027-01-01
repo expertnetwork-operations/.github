@@ -11,6 +11,8 @@ issue filed from a template arrives unlabelled or untyped with no error. This sc
 
 It exits 1 when something is missing, 0 when everything is there, and 0 with a warning when the token cannot read
 what it needs (the missing access is printed and written to the job summary, so nobody mistakes it for a pass).
+A rate limit (403 or 429 with x-ratelimit-remaining: 0 or retry-after), a 5xx or a request that times out is retried
+with back-off and then reported as a problem (exit 1), never as missing access.
 
 Environment: GH_TOKEN (an organization App token; GITHUB_TOKEN cannot list or read other repositories),
 ORG (default: the owner of GITHUB_REPOSITORY), REPOS (optional, space or comma separated: check only these).
@@ -20,6 +22,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,12 +30,41 @@ from pathlib import Path
 
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "ISSUE_TEMPLATE"
+TIMEOUT = 20  # seconds for one request
+ATTEMPTS = 3  # tries for a rate-limited, 5xx or timed-out request
+MAX_WAIT = 60  # longest back-off between tries, in seconds
 # Where GitHub looks for a repository's own issue templates; one there replaces these defaults.
 OWN_TEMPLATE_DIRS = (".github/ISSUE_TEMPLATE", "ISSUE_TEMPLATE", "docs/ISSUE_TEMPLATE")
 
 
 class NoAccess(Exception):
     """The token may not read this resource."""
+
+
+class GitHubError(Exception):
+    """GitHub rate-limited, failed (5xx) or did not answer, even after retries: the check could not run."""
+
+
+def _rate_limited(error):
+    """True when an HTTPError is GitHub's primary or secondary rate limit rather than missing access."""
+    if error.code not in (403, 429):
+        return False
+    headers = error.headers or {}
+    return (error.code == 429 or headers.get("x-ratelimit-remaining") == "0"
+            or headers.get("retry-after") is not None)
+
+
+def _wait(error, attempt):
+    """Seconds to wait before the next try: retry-after, else until x-ratelimit-reset, else exponential."""
+    headers = getattr(error, "headers", None) or {}
+    try:
+        if headers.get("retry-after") is not None:
+            return min(max(float(headers["retry-after"]), 0), MAX_WAIT)
+        if headers.get("x-ratelimit-reset") is not None:
+            return min(max(float(headers["x-ratelimit-reset"]) - time.time(), 1), MAX_WAIT)
+    except ValueError:
+        pass
+    return min(2 ** attempt, MAX_WAIT)
 
 
 def _scalar(value):
@@ -91,8 +123,10 @@ def read_templates(directory=TEMPLATE_DIR):
     return labels, types
 
 
-def github_get(path, token):
-    """GET every page of an API path; raise NoAccess on 401/403, return None on 404."""
+def github_get(path, token, urlopen=urllib.request.urlopen, sleep=time.sleep):
+    """GET every page of an API path; raise NoAccess on 401/403, return None on 404.
+
+    A rate limit, a 5xx or a timeout is retried ATTEMPTS times with back-off, then raises GitHubError."""
     url = path if path.startswith("http") else f"{API}{path}"
     results = []
     while url:
@@ -102,16 +136,31 @@ def github_get(path, token):
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "check-template-targets",
         })
-        try:
-            with urllib.request.urlopen(request) as response:
-                body = json.load(response)
-                link = response.headers.get("Link", "")
-        except urllib.error.HTTPError as error:
-            if error.code in (401, 403):
-                raise NoAccess(f"{error.code} on {path}") from None
-            if error.code == 404:
-                return None
-            raise
+        for attempt in range(ATTEMPTS):
+            try:
+                with urlopen(request, timeout=TIMEOUT) as response:
+                    body = json.load(response)
+                    link = response.headers.get("Link", "")
+                break
+            except urllib.error.HTTPError as error:
+                if _rate_limited(error):
+                    failure = f"rate limited ({error.code}) on {path}"
+                elif error.code >= 500:
+                    failure = f"GitHub error {error.code} on {path}"
+                elif error.code in (401, 403):
+                    raise NoAccess(f"{error.code} on {path}") from None
+                elif error.code == 404:
+                    return None
+                else:
+                    raise GitHubError(f"unexpected {error.code} on {path}") from None
+                last = error
+            except (urllib.error.URLError, TimeoutError, OSError) as error:
+                failure = f"no answer on {path} ({getattr(error, 'reason', error)})"
+                last = error
+            if attempt + 1 < ATTEMPTS:
+                sleep(_wait(last, attempt))
+        else:
+            raise GitHubError(f"{failure}, after {ATTEMPTS} tries")
         if not isinstance(body, list):
             return body
         results.extend(body)
@@ -129,6 +178,9 @@ def check(org, wanted_labels, wanted_types, get, only_repos=None):
     except NoAccess as error:
         org_types = None
         no_access.append(f"organization issue types ({error})")
+    except GitHubError as error:
+        org_types = None
+        problems.append(f"organization issue types not checked: {error}")
     if org_types is not None:
         have = {t["name"] for t in org_types if t.get("is_enabled", True)}
         for issue_type, files in sorted(wanted_types.items()):
@@ -143,6 +195,9 @@ def check(org, wanted_labels, wanted_types, get, only_repos=None):
         except NoAccess as error:
             repos = []
             no_access.append(f"organization repository list ({error})")
+        except GitHubError as error:
+            repos = []
+            problems.append(f"organization repository list not checked: {error}")
 
     for repo in sorted(repos, key=lambda r: r["name"]):
         name = repo["name"]
@@ -159,6 +214,9 @@ def check(org, wanted_labels, wanted_types, get, only_repos=None):
             labels = get(f"/repos/{org}/{quoted}/labels?per_page=100")
         except NoAccess as error:
             no_access.append(f"{name} ({error})")
+            continue
+        except GitHubError as error:
+            problems.append(f"{name}: not checked: {error}")
             continue
         if labels is None:
             problems.append(f"{name}: repository not found")
