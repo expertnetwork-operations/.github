@@ -32,7 +32,8 @@ body:
     id: quarter
     attributes:
       label: Target quarter
-      # Refreshed each quarter: drop the quarter that is ending and add one at the end, keeping six quarters plus Later.
+      # Refreshed each quarter: drop the quarter that is ending and add one at the end, keeping eight quarters plus Later.
+      # CI (check-templates.py) fails once the first option is no longer the current UTC quarter.
       options:
         - 2027 Q1
         - 2027 Q2

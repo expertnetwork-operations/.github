@@ -13,9 +13,9 @@ description: A form used only by the tests.
 labels: [needs-triage]
 body:
   - type: dropdown
-    id: quarter
+    id: release
     attributes:
-      label: Target quarter
+      label: Release
       options:
         - 2027 Q1
         - 2027 Q2
